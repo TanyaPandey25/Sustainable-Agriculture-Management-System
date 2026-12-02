@@ -1,9 +1,9 @@
-
 package gui;
 
 import database.DatabaseManager;
 
 import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.sql.*;
 import java.util.concurrent.Callable;
@@ -26,6 +26,10 @@ public class AgricultureGUI extends JFrame {
 
     private JTextArea reportArea;
     private JLabel statusLabel;
+
+    private JTable seasonTable;
+    private DefaultTableModel seasonTableModel;
+    private JLabel seasonStatusLabel;
 
     public AgricultureGUI() {
 
@@ -161,7 +165,13 @@ public class AgricultureGUI extends JFrame {
     // SEASON REGISTRATION
     private JPanel createSeasonPanel() {
 
-        JPanel panel = createFormPanel();
+        JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
+        mainPanel.setBorder(
+                BorderFactory.createEmptyBorder(10, 15, 10, 15)
+        );
+
+        // SEASON REGISTRATION FORM
+        JPanel formPanel = createFormPanel();
         GridBagConstraints gbc = constraints();
 
         seasonTypeBox = new JComboBox<>(
@@ -172,72 +182,113 @@ public class AgricultureGUI extends JFrame {
         startMonthField = new JTextField(20);
         endMonthField = new JTextField(20);
 
-        addField(panel, gbc, "Season Type:", seasonTypeBox, 0);
-        addField(panel, gbc, "Year:", seasonYearField, 1);
-        addField(panel, gbc, "Start Month:", startMonthField, 2);
-        addField(panel, gbc, "End Month:", endMonthField, 3);
+        addField(formPanel, gbc, "Season Type:", seasonTypeBox, 0);
+        addField(formPanel, gbc, "Year:", seasonYearField, 1);
+        addField(formPanel, gbc, "Start Month:", startMonthField, 2);
+        addField(formPanel, gbc, "End Month:", endMonthField, 3);
 
         JButton saveButton = new JButton("Register Season");
 
         gbc.gridx = 1;
         gbc.gridy = 4;
 
-        panel.add(saveButton, gbc);
+        formPanel.add(saveButton, gbc);
 
+        // REGISTERED SEASONS TABLE
+        String[] columns = {
+                "Season Type", "Year", "Start Month", "End Month"
+        };
+
+        seasonTableModel = new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+
+        seasonTable = new JTable(seasonTableModel);
+        seasonTable.setRowHeight(25);
+        seasonTable.setFillsViewportHeight(true);
+
+        JScrollPane scrollPane = new JScrollPane(seasonTable);
+
+        JLabel tableTitle = new JLabel("Registered Cultivation Seasons");
+        tableTitle.setFont(new Font("Arial", Font.BOLD, 16));
+
+        seasonStatusLabel = new JLabel("Loading seasons...");
+
+        JPanel tablePanel = new JPanel(new BorderLayout(5, 8));
+        tablePanel.add(tableTitle, BorderLayout.NORTH);
+        tablePanel.add(scrollPane, BorderLayout.CENTER);
+        tablePanel.add(seasonStatusLabel, BorderLayout.SOUTH);
+
+        mainPanel.add(formPanel, BorderLayout.NORTH);
+        mainPanel.add(tablePanel, BorderLayout.CENTER);
+
+        // REGISTER SEASON BUTTON ACTION
         saveButton.addActionListener(e -> {
-                executeTask("Registering season...", () -> {
 
-                        int year = Integer.parseInt(seasonYearField.getText().trim());
-                        String start = startMonthField.getText().trim();
-                        String end = endMonthField.getText().trim();
-                        String seasonType = seasonTypeBox.getSelectedItem().toString();
+            executeTask("Registering season...", () -> {
 
-                        if (year <= 0 || start.isEmpty() || end.isEmpty()) {
-                                throw new IllegalArgumentException("Enter valid season details.");
+                int year = Integer.parseInt(
+                        seasonYearField.getText().trim()
+                );
+
+                String start = startMonthField.getText().trim();
+                String end = endMonthField.getText().trim();
+                String seasonType = seasonTypeBox.getSelectedItem().toString();
+
+                if (year <= 0 || start.isEmpty() || end.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "Enter valid season details."
+                    );
+                }
+
+                // Check whether this season is already registered
+                String checkSql =
+                        "SELECT season_id FROM seasons " +
+                        "WHERE UPPER(season_type) = UPPER(?) AND year = ?";
+
+                try (Connection con = DatabaseManager.getConnection();
+                     PreparedStatement checkPs = con.prepareStatement(checkSql)) {
+
+                    checkPs.setString(1, seasonType);
+                    checkPs.setInt(2, year);
+
+                    try (ResultSet rs = checkPs.executeQuery()) {
+
+                        if (rs.next()) {
+                            return seasonType + " " + year
+                                    + " is already registered. "
+                                    + "Select the existing season when registering crops.";
                         }
+                    }
+                }
 
-                        // Check whether this season is already registered
-                        String checkSql =
-                                "SELECT season_id FROM seasons " +
-                                "WHERE UPPER(season_type) = UPPER(?) AND year = ?";
+                // Insert only if the season does not already exist
+                String insertSql =
+                        "INSERT INTO seasons(season_type, year, start_month, end_month) " +
+                        "VALUES (?, ?, ?, ?)";
 
-                        try (Connection con = DatabaseManager.getConnection();
-                        PreparedStatement checkPs = con.prepareStatement(checkSql)) {
+                try (Connection con = DatabaseManager.getConnection();
+                     PreparedStatement ps = con.prepareStatement(insertSql)) {
 
-                                checkPs.setString(1, seasonType);
-                                checkPs.setInt(2, year);
+                    ps.setString(1, seasonType);
+                    ps.setInt(2, year);
+                    ps.setString(3, start);
+                    ps.setString(4, end);
 
-                                try (ResultSet rs = checkPs.executeQuery()) {
+                    ps.executeUpdate();
+                }
 
-                                        if (rs.next()) {
-                                                return seasonType + " " + year
-                                                + " is already registered. "
-                                                + "Select the existing season when registering crops.";
-                                        }
-                                }
-                        }
-
-                        // Insert only if the season does not already exist
-                        String insertSql =
-                                "INSERT INTO seasons(season_type, year, start_month, end_month) " +
-                                "VALUES (?, ?, ?, ?)";
-
-                        try (Connection con = DatabaseManager.getConnection();
-                        PreparedStatement ps = con.prepareStatement(insertSql)) {
-
-                                ps.setString(1, seasonType);
-                                ps.setInt(2, year);
-                                ps.setString(3, start);
-                                ps.setString(4, end);
-
-                                ps.executeUpdate();
-                        }
-
-                        return "Cultivation season registered successfully.";
-                });
+                return "Cultivation season registered successfully.";
+            });
         });
 
-        return panel;
+        // LOAD EXISTING SEASONS
+        loadRegisteredSeasons();
+
+        return mainPanel;
     }
 
     // CROP REGISTRATION
@@ -910,6 +961,87 @@ public class AgricultureGUI extends JFrame {
         }
     }
 
+    // LOAD REGISTERED SEASONS INTO THE SEASON TABLE
+    private void loadRegisteredSeasons() {
+
+        if (seasonTableModel == null || seasonStatusLabel == null) {
+            return;
+        }
+
+        seasonStatusLabel.setText("Loading seasons...");
+
+        new SwingWorker<Object[][], Void>() {
+
+            @Override
+            protected Object[][] doInBackground() throws Exception {
+
+                java.util.ArrayList<Object[]> rows = new java.util.ArrayList<>();
+
+                String sql =
+                        "SELECT season_type, year, start_month, end_month " +
+                        "FROM seasons " +
+                        "ORDER BY year DESC, " +
+                        "CASE UPPER(season_type) " +
+                        "WHEN 'KHARIF' THEN 1 " +
+                        "WHEN 'RABI' THEN 2 " +
+                        "WHEN 'ZAID' THEN 3 " +
+                        "ELSE 4 END";
+
+                try (Connection con = DatabaseManager.getConnection();
+                     Statement statement = con.createStatement();
+                     ResultSet rs = statement.executeQuery(sql)) {
+
+                    while (rs.next()) {
+                        rows.add(new Object[]{
+                                rs.getString("season_type"),
+                                rs.getInt("year"),
+                                rs.getString("start_month"),
+                                rs.getString("end_month")
+                        });
+                    }
+                }
+
+                return rows.toArray(new Object[0][]);
+            }
+
+            @Override
+            protected void done() {
+
+                try {
+                    Object[][] rows = get();
+
+                    seasonTableModel.setRowCount(0);
+
+                    for (Object[] row : rows) {
+                        seasonTableModel.addRow(row);
+                    }
+
+                    if (rows.length == 0) {
+                        seasonStatusLabel.setText("No seasons registered yet.");
+                    } else {
+                        seasonStatusLabel.setText(
+                                "Total registered seasons: " + rows.length
+                        );
+                    }
+
+                } catch (Exception e) {
+                    seasonStatusLabel.setText("Could not load registered seasons.");
+
+                    Throwable cause = e.getCause() == null
+                            ? e : e.getCause();
+
+                    JOptionPane.showMessageDialog(
+                            AgricultureGUI.this,
+                            cause.getMessage(),
+                            "Season Loading Error",
+                            JOptionPane.ERROR_MESSAGE
+                    );
+                }
+            }
+
+        }.execute();
+    }
+
     // TO LOAD DATABASE VALUES INTO DROPDOWNS
     private void loadDropdownData() {
 
@@ -1044,6 +1176,7 @@ public class AgricultureGUI extends JFrame {
                     );
 
                     loadDropdownData();
+                    loadRegisteredSeasons();
 
                 } catch (Exception e) {
 
