@@ -3,12 +3,12 @@ package model;
 
 public abstract class AgriculturalResource {
 
-    // Every agricultural resource must calculate its requirements
+    // Every agricultural resource extending this class must calculate the following requirements
     public abstract double calculateWaterRequirement();
 
     public abstract double calculateFertilizerRequirement();
 
-    // Common resource comparison
+    // Common resource comparison between the crops
     public void displayResourceStatus(
             double actualWater, double actualFertilizer) {
 

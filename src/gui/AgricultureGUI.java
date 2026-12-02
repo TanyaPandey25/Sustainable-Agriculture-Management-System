@@ -185,40 +185,56 @@ public class AgricultureGUI extends JFrame {
         panel.add(saveButton, gbc);
 
         saveButton.addActionListener(e -> {
+                executeTask("Registering season...", () -> {
 
-            executeTask("Registering season...", () -> {
+                        int year = Integer.parseInt(seasonYearField.getText().trim());
+                        String start = startMonthField.getText().trim();
+                        String end = endMonthField.getText().trim();
+                        String seasonType = seasonTypeBox.getSelectedItem().toString();
 
-                int year = Integer.parseInt(
-                        seasonYearField.getText().trim()
-                );
+                        if (year <= 0 || start.isEmpty() || end.isEmpty()) {
+                                throw new IllegalArgumentException("Enter valid season details.");
+                        }
 
-                String start = startMonthField.getText().trim();
-                String end = endMonthField.getText().trim();
+                        // Check whether this season is already registered
+                        String checkSql =
+                                "SELECT season_id FROM seasons " +
+                                "WHERE UPPER(season_type) = UPPER(?) AND year = ?";
 
-                if (year <= 0 || start.isEmpty() || end.isEmpty()) {
-                    throw new IllegalArgumentException(
-                            "Enter valid season details."
-                    );
-                }
+                        try (Connection con = DatabaseManager.getConnection();
+                        PreparedStatement checkPs = con.prepareStatement(checkSql)) {
 
-                String sql =
-                        "INSERT INTO seasons(season_type, year, start_month, end_month) " +
-                        "VALUES (?, ?, ?, ?)";
+                                checkPs.setString(1, seasonType);
+                                checkPs.setInt(2, year);
 
-                try (Connection con = DatabaseManager.getConnection();
-                     PreparedStatement ps = con.prepareStatement(sql)) {
+                                try (ResultSet rs = checkPs.executeQuery()) {
 
-                    ps.setString(1, seasonTypeBox.getSelectedItem().toString());
-                    ps.setInt(2, year);
-                    ps.setString(3, start);
-                    ps.setString(4, end);
+                                        if (rs.next()) {
+                                                return seasonType + " " + year
+                                                + " is already registered. "
+                                                + "Select the existing season when registering crops.";
+                                        }
+                                }
+                        }
 
-                    ps.executeUpdate();
-                }
+                        // Insert only if the season does not already exist
+                        String insertSql =
+                                "INSERT INTO seasons(season_type, year, start_month, end_month) " +
+                                "VALUES (?, ?, ?, ?)";
 
-                return "Cultivation season registered successfully.";
-            });
+                        try (Connection con = DatabaseManager.getConnection();
+                        PreparedStatement ps = con.prepareStatement(insertSql)) {
 
+                                ps.setString(1, seasonType);
+                                ps.setInt(2, year);
+                                ps.setString(3, start);
+                                ps.setString(4, end);
+
+                                ps.executeUpdate();
+                        }
+
+                        return "Cultivation season registered successfully.";
+                });
         });
 
         return panel;
@@ -668,13 +684,13 @@ public class AgricultureGUI extends JFrame {
                                 seasonKey = "Not assigned";
                             }
 
-                            // Create the season entry if it does not exist.
+                            // Creating the season entry if it does not exist.
                             double[] totals = seasonalTotals.computeIfAbsent(
                                     seasonKey,
                                     key -> new double[6]
                             );
 
-                            // Add the current crop's values to its season.
+                            // Adding the current crop's values to its season.
                             totals[0]++;
                             totals[1] += area;
                             totals[2] += requiredWater;
@@ -866,7 +882,7 @@ public class AgricultureGUI extends JFrame {
         }.execute();
     }
 
-    // AUTOMATIC RESOURCE RECOMMENDATION
+    // AUTOMATIC RESOURCE RECOMMENDATION BASED ON THE DATA
     private String getRecommendation(
             double usagePercentage,
             String resource) {
@@ -894,7 +910,7 @@ public class AgricultureGUI extends JFrame {
         }
     }
 
-    // LOAD DATABASE VALUES INTO DROPDOWNS
+    // TO LOAD DATABASE VALUES INTO DROPDOWNS
     private void loadDropdownData() {
 
         new SwingWorker<Object[][], Void>() {
@@ -997,7 +1013,7 @@ public class AgricultureGUI extends JFrame {
         }
     }
 
-    // DATABASE OPERATIONS IN BACKGROUND THREADS
+    // DB OPERATIONS IN BACKGROUND THREADS
     private void executeTask(
             String message,
             Callable<String> task) {

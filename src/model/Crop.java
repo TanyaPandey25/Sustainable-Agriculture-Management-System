@@ -1,25 +1,26 @@
 
 package model;
 
+//inheritance and implementation
 public class Crop extends AgriculturalResource implements ResourceTrackable {
 
-    // Crop attributes
+    //encapsulation of crop attributes
     private String cropName;
     private double cultivatedArea;
 
-    // Standard resource requirements per acre
+   
     private double waterRequirementPerAcre;
     private double fertilizerRequirementPerAcre;
 
-    // Actual resource consumption
+   
     private double actualWaterUsed;
     private double actualFertilizerUsed;
 
-    // Crop growth and harvest tracking
+   
     private GrowthStage growthStage;
     private double harvestQuantity;
 
-    // Associated cultivation season
+    
     private Season season;
 
     // Constructor
